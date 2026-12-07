@@ -329,7 +329,7 @@ export function SettleStep({ bill, update, shares, onBack, onPayment, onGroupSha
       </div>
       <div className="step-actions">
         <button className="button secondary" onClick={onBack}><ArrowLeft size={17} /> Back</button>
-        <button className="button primary" onClick={onSave} disabled={saved}>{saved ? <Check size={17} /> : <Save size={17} />}{saved ? 'Split saved' : 'Save split'}</button>
+        <button className="button primary" onClick={onSave} disabled={saved}>{saved ? <Check size={17} /> : <Save size={17} />}{saved ? 'Saved on this device' : 'Save split'}</button>
       </div>
     </section>
   )

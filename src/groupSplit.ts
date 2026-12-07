@@ -1,4 +1,5 @@
-import { formatMoney, validUpi } from './bill'
+import { calculateShares, formatMoney, validUpi } from './bill'
+import type { Bill } from './bill'
 
 interface GroupMember {
   name: string
@@ -14,6 +15,18 @@ export interface GroupSplit {
 }
 
 const maxSplitHashLength = 16000
+
+export function groupSplitSnapshot(bill: Bill): GroupSplit | null {
+  const shares = calculateShares(bill)
+  const payer = shares.findIndex(friend => friend.id === bill.payerId)
+  if (payer < 0) return null
+  return {
+    title: bill.title.trim() || 'Restaurant bill',
+    payer,
+    upiId: validUpi(bill.upiId) ? bill.upiId.trim() : '',
+    members: shares.map(friend => ({ name: friend.name, amount: friend.total, paid: bill.paid.includes(friend.id) })),
+  }
+}
 
 export function groupSplitUrl(split: GroupSplit, page: string) {
   const url = new URL(page)

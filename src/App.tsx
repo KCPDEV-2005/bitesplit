@@ -7,14 +7,17 @@ import {
 } from 'lucide-react'
 import {
   billAmounts, calculateShares, formatMoney, itemPeople, loadLocal, newBill,
-  newItem, paymentProgress, reviewError, sampleBill, validUpi, writeLocal,
+  newItem, paymentProgress, reviewError, sampleBill, writeLocal,
 } from './bill'
 import type { Bill, SavedBill } from './bill'
 import { AssignStep, ErrorMessage, ReviewStep, SectionHeading, SettleStep } from './BillSteps'
 import type { PaymentMode, Share, UpdateBill } from './BillSteps'
 import { PaymentPage, PaymentQr, PaymentSharing, UpiAppPicker } from './PaymentComponents'
-import { GroupSplitPage, GroupSplitSharing } from './GroupSplitComponents'
+import { GroupSplitPage, GroupSplitSharing, LiveGroupSplitPage } from './GroupSplitComponents'
+import { groupSplitSnapshot } from './groupSplit'
 import type { GroupSplit } from './groupSplit'
+import { hasLiveSplit, publishLiveSplit } from './liveSplit'
+import { canSharePaymentPage } from './payment'
 import type { PaymentRequest } from './payment'
 import { scanReceipt } from './receipt'
 
@@ -127,12 +130,13 @@ function BillWorkspace() {
   const [help, setHelp] = useState(false)
   const [viewPhoto, setViewPhoto] = useState(false)
   const [payment, setPayment] = useState<{ request: PaymentRequest; mode: PaymentMode } | null>(null)
-  const [groupSplit, setGroupSplit] = useState<GroupSplit | null>(null)
+  const [groupSplit, setGroupSplit] = useState<{ split: GroupSplit; liveUrl: string | null; publishing: boolean; publishFailed: boolean } | null>(null)
   const [confirm, setConfirm] = useState<{ title: string; message: string; label: string; action: () => void } | null>(null)
   const [status, setStatus] = useState('')
   const upload = useRef<HTMLInputElement>(null)
   const camera = useRef<HTMLInputElement>(null)
   const scanController = useRef<AbortController | null>(null)
+  const latestSync = useRef(0)
   const location = view === 'history' ? 'history' : `${bill.id}:${bill.step}`
   const previousLocation = useRef(location)
   const main = useRef<HTMLElement>(null)
@@ -250,7 +254,7 @@ function BillWorkspace() {
     }
   }
 
-  function saveBill(snapshot: Bill, announce = false) {
+  function saveBill(snapshot: Bill, announce = false, sync = true) {
     const storedHistory = loadLocal(historyKey, history)
     const previous = storedHistory.find(entry => entry.bill.id === snapshot.id)
     const next = [
@@ -260,6 +264,14 @@ function BillWorkspace() {
     if (writeLocal(historyKey, next)) {
       setHistory(next)
       if (announce) setStatus('Split saved to this device.')
+      const split = sync && hasLiveSplit(snapshot.id) ? groupSplitSnapshot(snapshot) : null
+      if (split) {
+        const syncId = ++latestSync.current
+        void publishLiveSplit(snapshot.id, split).then(url => {
+          if (syncId !== latestSync.current) return
+          setStatus(url ? 'Saved. Live group link updated.' : 'Saved on this device. Reopen Share whole split to retry the live update.')
+        })
+      }
     } else {
       setStatus('Browser storage is unavailable. This split couldn’t be saved.')
     }
@@ -281,19 +293,20 @@ function BillWorkspace() {
     })
   }
 
-  function openGroupShare() {
-    const payer = shares.findIndex(friend => friend.id === bill.payerId)
-    if (payer < 0) {
+  async function openGroupShare() {
+    const split = groupSplitSnapshot(bill)
+    if (!split) {
       setStatus('Choose who paid the bill to share the split.')
       return
     }
-    if (!saved) saveBill(bill)
-    setGroupSplit({
-      title: bill.title.trim() || 'Restaurant bill',
-      payer,
-      upiId: validUpi(bill.upiId) ? bill.upiId.trim() : '',
-      members: shares.map(friend => ({ name: friend.name, amount: friend.total, paid: bill.paid.includes(friend.id) })),
-    })
+    if (!saved) saveBill(bill, false, false)
+    const publishing = canSharePaymentPage(new URL(window.location.href))
+    setGroupSplit({ split, liveUrl: null, publishing, publishFailed: false })
+    if (publishing) {
+      ++latestSync.current
+      const liveUrl = await publishLiveSplit(bill.id, split, true)
+      setGroupSplit(current => current?.split === split ? { split, liveUrl, publishing: false, publishFailed: !liveUrl } : current)
+    }
   }
 
   function setPaymentStatus(friendId: string, paid: boolean) {
@@ -305,7 +318,7 @@ function BillWorkspace() {
     const next = { ...bill, paid: [...payments] }
     setBill(next)
     writeLocal(draftKey, next)
-    saveBill(next)
+    saveBill(next, true)
   }
 
   function deleteBill(entry: SavedBill) {
@@ -483,7 +496,7 @@ function BillWorkspace() {
       </Modal>}
       {viewPhoto && <Modal title="Original receipt" onClose={() => setViewPhoto(false)} className="photo-modal"><img src={photo} alt="Original uploaded restaurant receipt" /></Modal>}
       {payment && <PaymentDialog request={payment.request} mode={payment.mode} onClose={() => setPayment(null)} />}
-      {groupSplit && <Modal title="Share whole split" onClose={() => setGroupSplit(null)}><GroupSplitSharing split={groupSplit} /></Modal>}
+      {groupSplit && <Modal title="Share whole split" onClose={() => setGroupSplit(null)}><GroupSplitSharing {...groupSplit} /></Modal>}
     </div>
   )
 }
@@ -497,6 +510,7 @@ export default function App() {
   }, [])
 
   if (/^#split(?:=|&|$)/.test(hash)) return <GroupSplitPage key={hash} hash={hash} />
+  if (hash.startsWith('#live=')) return <LiveGroupSplitPage key={hash} id={hash.slice(6)} />
   if (/^#pay(?:=|&|$)/.test(hash)) return <PaymentPage key={hash} hash={hash} />
   return <BillWorkspace />
 }
