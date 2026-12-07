@@ -640,3 +640,18 @@ input[aria-invalid='true'] { border-color: #be6b57; }
   margin: 0;
   text-align: center;
 }
+
+.shared-payment-layout {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.shared-payment-layout > .app-credit {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  margin: auto 0 0;
+  text-align: center;
+}

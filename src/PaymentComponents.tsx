@@ -6,11 +6,21 @@ import { canSharePaymentPage, paymentMessage, paymentPageUrl, readPaymentRequest
 import type { PaymentRequest } from './payment'
 
 export function PaymentPageLayout({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
-  return (
-    <main className={`payment-page ${wide ? 'group-split-page' : ''}`}>
-      <div className="payment-page-brand"><span className="brand-icon"><ReceiptText size={23} /></span><span>BiteSplit<span className="brand-period">.</span></span></div>
-      {children}
-    </main>
+   return (
+    <div className="shared-payment-layout">
+      <main className={`payment-page ${wide ? 'group-split-page' : ''}`}>
+        <div className="payment-page-brand">
+          <span className="brand-icon"><ReceiptText size={23} /></span>
+          <span>BiteSplit<span className="brand-period">.</span></span>
+        </div>
+        {children}
+      </main>
+
+      <footer className="app-credit">
+        <p>© {new Date().getFullYear()} <strong>BiteSplit</strong></p>
+        <p>Built by <strong>Kartik Rathod</strong></p>
+      </footer>
+    </div>
   )
 }
 
